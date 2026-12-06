@@ -1,0 +1,83 @@
+name: Auto release
+
+# Runs on every push to main, which includes merged pull requests.
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+# Never run two releases at once, so version bumps cannot collide.
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # Skip the commit this workflow pushes itself.
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20.x'
+
+      - name: Bump version (patch)
+        id: bump
+        run: |
+          node <<'EOF'
+          const fs = require('fs');
+          const { execSync } = require('child_process');
+
+          const manifest = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const versions = JSON.parse(fs.readFileSync('versions.json', 'utf8'));
+
+          const tags = new Set(execSync('git tag').toString().split('\n').filter(Boolean));
+          const [major, minor, patch] = manifest.version.split('.').map(Number);
+
+          // Next patch version that has no tag yet
+          let next = patch + 1;
+          while (tags.has(`${major}.${minor}.${next}`)) next++;
+          const version = `${major}.${minor}.${next}`;
+
+          manifest.version = version;
+          pkg.version = version;
+          versions[version] = manifest.minAppVersion;
+
+          fs.writeFileSync('manifest.json', JSON.stringify(manifest, null, 2) + '\n');
+          fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+          fs.writeFileSync('versions.json', JSON.stringify(versions, null, '\t') + '\n');
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
+          EOF
+
+      - name: Install and build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Commit version bump and tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json manifest.json versions.json
+          git commit -m "Release ${{ steps.bump.outputs.version }} [skip ci]"
+          git tag "${{ steps.bump.outputs.version }}"
+          git push origin HEAD:main
+          git push origin "${{ steps.bump.outputs.version }}"
+
+      - name: Create release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.bump.outputs.version }}" \
+            --title="${{ steps.bump.outputs.version }}" \
+            --generate-notes \
+            main.js manifest.json styles.css
