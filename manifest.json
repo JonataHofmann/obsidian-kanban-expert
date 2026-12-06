@@ -2,10 +2,9 @@
   "id": "kanban-expert",
   "name": "Kanban Expert",
   "version": "1.0.0",
-  "minAppVersion": "1.0.0",
+  "minAppVersion": "1.5.0",
   "description": "Fork of mgmeyers' Obsidian Kanban with a card detail modal (title, date, description, comments), priority/label badges and due-date status. Markdown-backed boards.",
-  "author": "mgmeyers",
-  "authorUrl": "https://github.com/JonataHofmann/obsidian-kanban-expert",
-  "helpUrl": "",
+  "author": "Jonata Hofmann",
+  "authorUrl": "https://github.com/JonataHofmann",
   "isDesktopOnly": false
 }
