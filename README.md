@@ -8,7 +8,7 @@ Create markdown-backed Kanban boards in [Obsidian](https://obsidian.md/)
 
 ## About this fork
 
-**Kanban Expert** is a fork of [mgmeyers/obsidian-kanban](https://github.com/mgmeyers/obsidian-kanban) with some changes. All credit for the original plugin goes to its author and contributors. This fork uses a different plugin id (`obsidian-kanban-modal`), so it can be installed alongside the original.
+**Kanban Expert** is a fork of [mgmeyers/obsidian-kanban](https://github.com/mgmeyers/obsidian-kanban) with some changes. All credit for the original plugin goes to its author and contributors. This fork uses a different plugin id (`kanban-expert`), so it can be installed alongside the original.
 
 Changes compared to the original:
 
