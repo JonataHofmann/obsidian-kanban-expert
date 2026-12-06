@@ -1,6 +1,6 @@
 {
   "name": "kanban-expert",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Fork of obsidian-kanban (mgmeyers) with a card modal, comments, priority/label badges and due-date status",
   "main": "main.js",
   "scripts": {
