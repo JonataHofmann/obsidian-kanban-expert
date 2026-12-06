@@ -87,7 +87,7 @@ function ItemModalContent({ item, path, context, modalEl, close }: ItemModalCont
       date ?? undefined
     );
     // Render above the modal
-    picker.setCssProps({ 'z-index': 'calc(var(--layer-modal) + 1)' });
+    picker.addClass(c('date-picker-above-modal'));
   }, [modalEl, stateManager, date]);
 
   useEffect(() => {

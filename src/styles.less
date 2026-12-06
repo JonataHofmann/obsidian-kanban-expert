@@ -1994,3 +1994,11 @@ body:not(.native-scrollbars) .kanban-plugin__scroll-container::-webkit-scrollbar
   font-size: 12px;
   color: var(--text-faint);
 }
+
+.kanban-plugin__preview-hidden {
+  min-height: var(--preview-min-height);
+}
+
+.kanban-plugin__date-picker.kanban-plugin__date-picker-above-modal {
+  z-index: calc(var(--layer-modal) + 1);
+}

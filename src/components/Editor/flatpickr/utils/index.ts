@@ -17,4 +17,4 @@ export const arrayify = <T>(obj: T | T[]): T[] => (Array.isArray(obj) ? obj : [o
 
 export type IncrementEvent = MouseEvent & { delta: number; type: 'increment' };
 
-/* eslint-enable prefer-rest-params, @typescript-eslint/ban-types */
+/* eslint-enable prefer-rest-params, @typescript-eslint/ban-types -- end of vendored flatpickr code */

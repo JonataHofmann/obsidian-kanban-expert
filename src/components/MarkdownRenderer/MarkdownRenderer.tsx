@@ -175,14 +175,15 @@ export class BasicMarkdownRenderer extends Component {
     const { wrapperEl, containerEl } = this;
     if (!wrapperEl) return;
     wrapperEl.append(containerEl);
-    if (wrapperEl.style.minHeight) wrapperEl.setCssProps({ 'min-height': '' });
+    wrapperEl.removeClass(c('preview-hidden'));
     this.isVisible = true;
   }
 
   hide() {
     const { containerEl, wrapperEl } = this;
     if (!wrapperEl) return;
-    wrapperEl.setCssProps({ 'min-height': this.lastRefHeight + 'px' });
+    wrapperEl.setCssProps({ '--preview-min-height': this.lastRefHeight + 'px' });
+    wrapperEl.addClass(c('preview-hidden'));
     containerEl.detach();
     this.isVisible = false;
   }
@@ -395,4 +396,4 @@ export const MarkdownClonedPreviewRenderer = memo(function MarkdownClonedPreview
   );
 });
 
-/* eslint-enable @typescript-eslint/ban-ts-comment */
+/* eslint-enable @typescript-eslint/ban-ts-comment -- end of private Obsidian API usage */

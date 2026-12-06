@@ -2711,4 +2711,4 @@ if (typeof window !== 'undefined') {
 
 export default flatpickr;
 
-/* eslint-enable @typescript-eslint/no-non-null-assertion, no-empty, @typescript-eslint/ban-types */
+/* eslint-enable @typescript-eslint/no-non-null-assertion, no-empty, @typescript-eslint/ban-types -- end of vendored flatpickr code */
