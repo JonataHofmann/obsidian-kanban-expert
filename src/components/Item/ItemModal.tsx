@@ -87,7 +87,7 @@ function ItemModalContent({ item, path, context, modalEl, close }: ItemModalCont
       date ?? undefined
     );
     // Render above the modal
-    picker.style.zIndex = 'calc(var(--layer-modal) + 1)';
+    picker.setCssProps({ 'z-index': 'calc(var(--layer-modal) + 1)' });
   }, [modalEl, stateManager, date]);
 
   useEffect(() => {

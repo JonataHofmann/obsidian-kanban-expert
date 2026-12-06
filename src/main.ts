@@ -746,7 +746,7 @@ export default class KanbanPlugin extends Plugin {
 
     this.register(
       around(this.app.workspace, {
-        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment -- setActiveLeaf signature is not in the public typings
         // @ts-ignore
         setActiveLeaf(next) {
           return function (...args) {

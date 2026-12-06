@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/ban-ts-comment */
+/* eslint-disable @typescript-eslint/ban-ts-comment -- relies on private Obsidian APIs missing from the typings */
 import classcat from 'classcat';
 import Mark from 'mark.js';
 import moment from 'moment';
@@ -84,7 +84,7 @@ export class BasicMarkdownRenderer extends Component {
     this.render();
   }
 
-  // eslint-disable-next-line react/require-render-return
+  // eslint-disable-next-line react/require-render-return -- Obsidian's MarkdownRenderChild.render is async and returns nothing
   async render() {
     this.containerEl.empty();
 
@@ -159,11 +159,9 @@ export class BasicMarkdownRenderer extends Component {
     const { lastRefHeight, lastRefWidth, containerEl } = this;
     this.wrapperEl = el;
     if (lastRefHeight > 0) {
-      el.style.width = `${lastRefWidth}px`;
-      el.style.height = `${lastRefHeight}px`;
+      el.setCssProps({ width: `${lastRefWidth}px`, height: `${lastRefHeight}px` });
       el.win.setTimeout(() => {
-        el.style.width = '';
-        el.style.height = '';
+        el.setCssProps({ width: '', height: '' });
       }, 50);
     }
     if (containerEl.parentElement !== el) {
@@ -177,14 +175,14 @@ export class BasicMarkdownRenderer extends Component {
     const { wrapperEl, containerEl } = this;
     if (!wrapperEl) return;
     wrapperEl.append(containerEl);
-    if (wrapperEl.style.minHeight) wrapperEl.style.minHeight = '';
+    if (wrapperEl.style.minHeight) wrapperEl.setCssProps({ 'min-height': '' });
     this.isVisible = true;
   }
 
   hide() {
     const { containerEl, wrapperEl } = this;
     if (!wrapperEl) return;
-    wrapperEl.style.minHeight = this.lastRefHeight + 'px';
+    wrapperEl.setCssProps({ 'min-height': this.lastRefHeight + 'px' });
     containerEl.detach();
     this.isVisible = false;
   }
@@ -396,3 +394,5 @@ export const MarkdownClonedPreviewRenderer = memo(function MarkdownClonedPreview
     />
   );
 });
+
+/* eslint-enable @typescript-eslint/ban-ts-comment */

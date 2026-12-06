@@ -86,7 +86,7 @@ export const ItemCell = memo(
       <ExplicitPathContext.Provider value={path}>
         <div
           onContextMenu={onContextMenu}
-          // eslint-disable-next-line react/no-unknown-property
+          // eslint-disable-next-line react/no-unknown-property -- preact's native onDblClick event
           onDblClick={onDoubleClick}
           className={c('item-content-wrapper')}
         >
