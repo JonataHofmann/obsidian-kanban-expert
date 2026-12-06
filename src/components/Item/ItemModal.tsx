@@ -1,0 +1,319 @@
+import { EditorView } from '@codemirror/view';
+import { Modal, moment, setIcon } from 'obsidian';
+import { render } from 'preact';
+import { unmountComponentAtNode } from 'preact/compat';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { Path } from 'src/dnd/types';
+import { buildLinkToDailyNote } from 'src/helpers';
+import { t } from 'src/lang/helpers';
+
+import { MarkdownEditor } from '../Editor/MarkdownEditor';
+import { MarkdownRenderer } from '../MarkdownRenderer/MarkdownRenderer';
+import { KanbanContext, KanbanContextProps } from '../context';
+import { c, escapeRegExpStr } from '../helpers';
+import { Item } from '../types';
+import { dueStatusLabel, getDueStatus } from './ItemCardDate';
+import { constructDatePicker } from './helpers';
+import {
+  ItemComment,
+  displayCommentDate,
+  formatCommentDate,
+  parseItem,
+  serializeItem,
+} from './itemModalHelpers';
+
+interface ItemModalContentProps {
+  item: Item;
+  path: Path;
+  context: KanbanContextProps;
+  modalEl: HTMLElement;
+  close: () => void;
+}
+
+function ItemModalContent({ item, path, context, modalEl, close }: ItemModalContentProps) {
+  const { stateManager, boardModifiers } = context;
+  const dateRegEx = useMemo(() => {
+    const trigger = stateManager.getSetting('date-trigger') as string;
+    const linked = stateManager.getSetting('link-date-to-daily-note');
+    const contentMatch = linked ? '(?:\\[[^\\]]+\\]\\([^)]+\\)|\\[\\[[^\\]]+\\]\\])' : '{[^}]+}';
+    return new RegExp(`(^|\\s)${escapeRegExpStr(trigger)}${contentMatch}`);
+  }, [stateManager]);
+
+  // The date token lives in the title line; edit it separately from the title text
+  const initial = useMemo(() => {
+    const parsed = parseItem(item.data.titleRaw);
+    return { ...parsed, title: parsed.title.replace(dateRegEx, '').trim() };
+  }, [item, dateRegEx]);
+
+  const [title, setTitle] = useState(initial.title);
+  const dateDisplayFormat = stateManager.useSetting('card-date-format') as string;
+  const [date, setDate] = useState<Date | null>(item.data.metadata.date?.toDate() ?? null);
+  const calendarIconRef = useRef<HTMLSpanElement>(null);
+  const dateButtonRef = useRef<HTMLButtonElement>(null);
+  const commentDisplayFormat = stateManager.getSetting('date-time-display-format') as string;
+  const [comments, setComments] = useState<ItemComment[]>(initial.comments);
+  const [newComment, setNewComment] = useState('');
+  const [showComments, setShowComments] = useState(false);
+  const descriptionRef = useRef(initial.description);
+  const [description, setDescription] = useState(initial.description);
+  const [editingDescription, setEditingDescription] = useState(!initial.description.trim());
+  const descriptionEditIconRef = useRef<HTMLSpanElement>(null);
+
+  const commitDescription = useCallback(() => {
+    setDescription(descriptionRef.current);
+    setEditingDescription(false);
+  }, []);
+
+  useEffect(() => {
+    if (descriptionEditIconRef.current) setIcon(descriptionEditIconRef.current, 'lucide-pencil');
+  }, [editingDescription]);
+  const titleInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    titleInputRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (calendarIconRef.current) setIcon(calendarIconRef.current, 'lucide-calendar-check');
+  }, []);
+
+  const openDatePicker = useCallback(() => {
+    const rect = dateButtonRef.current.getBoundingClientRect();
+    const picker = constructDatePicker(
+      modalEl.win,
+      stateManager,
+      { x: rect.left, y: rect.bottom + 4 },
+      (dates) => setDate(dates[0] ?? null),
+      date ?? undefined
+    );
+    // Render above the modal
+    picker.style.zIndex = 'calc(var(--layer-modal) + 1)';
+  }, [modalEl, stateManager, date]);
+
+  useEffect(() => {
+    modalEl.toggleClass('is-comments-open', showComments);
+  }, [modalEl, showComments]);
+
+  const addComment = useCallback(() => {
+    const text = newComment.trim();
+    if (!text) return;
+    setComments((prev) => [...prev, { date: formatCommentDate(), text }]);
+    setNewComment('');
+  }, [newComment]);
+
+  const save = useCallback(() => {
+    const pending = newComment.trim();
+    const allComments = pending
+      ? [...comments, { date: formatCommentDate(), text: pending }]
+      : comments;
+
+    let head = title.trim() || initial.title;
+    if (date) {
+      const dateFormat = stateManager.getSetting('date-format');
+      const formatted = moment(date).format(dateFormat);
+      const wrapped = stateManager.getSetting('link-date-to-daily-note')
+        ? buildLinkToDailyNote(stateManager.app, formatted)
+        : `{${formatted}}`;
+      head = `${head} ${stateManager.getSetting('date-trigger')}${wrapped}`;
+    }
+
+    const next = serializeItem({
+      title: head,
+      description: descriptionRef.current,
+      comments: allComments,
+    });
+
+    if (next !== item.data.titleRaw) {
+      boardModifiers.updateItem(path, stateManager.updateItemContent(item, next));
+    }
+    close();
+  }, [title, date, comments, newComment, initial, item, path, boardModifiers, stateManager, close]);
+
+  // Enter inserts a new line; Mod+Enter saves
+  const onEnter = useCallback(
+    (_cm: EditorView, mod: boolean) => {
+      if (mod) {
+        commitDescription();
+        return true;
+      }
+      return false;
+    },
+    [commitDescription]
+  );
+
+  const onEscape = useCallback(() => {
+    close();
+    return true;
+  }, [close]);
+
+  return (
+    <KanbanContext.Provider value={context}>
+      <div className={c('item-modal-body')}>
+        <div className={c('item-modal-columns')}>
+          <div className={c('item-modal-main')}>
+            <label className={c('item-modal-label')}>{t('Title')}</label>
+            <input
+              ref={titleInputRef}
+              type="text"
+              className={c('item-modal-title')}
+              value={title}
+              onInput={(e) => setTitle((e.target as HTMLInputElement).value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  save();
+                }
+              }}
+            />
+
+            <div className={c('item-modal-date-row')}>
+              <button
+                ref={dateButtonRef}
+                className={`${c('item-modal-date-button')} ${date ? `is-${getDueStatus(date)}` : ''}`}
+                aria-label={date ? t('Edit date') : t('Add date')}
+                onClick={openDatePicker}
+              >
+                <span ref={calendarIconRef} className={c('item-modal-date-icon')} />
+                <span>{date ? moment(date).format(dateDisplayFormat) : t('Add date')}</span>
+                {date && <span>· {dueStatusLabel(getDueStatus(date))}</span>}
+              </button>
+              {date && (
+                <button
+                  className="clickable-icon"
+                  aria-label={t('Remove date')}
+                  onClick={() => setDate(null)}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+
+            <div className={c('item-modal-label-row')}>
+              <label className={c('item-modal-label')}>{t('Description')}</label>
+              {editingDescription ? (
+                <button className="mod-cta" onClick={commitDescription}>
+                  {t('Save')}
+                </button>
+              ) : (
+                <button
+                  className="clickable-icon"
+                  aria-label={t('Edit description')}
+                  onClick={() => setEditingDescription(true)}
+                >
+                  <span ref={descriptionEditIconRef} />
+                </button>
+              )}
+            </div>
+            {editingDescription ? (
+              <MarkdownEditor
+                className={c('item-modal-input')}
+                value={description}
+                onEnter={onEnter}
+                onEscape={onEscape}
+                onSubmit={commitDescription}
+                onChange={(update) => {
+                  if (update.docChanged) descriptionRef.current = update.state.doc.toString();
+                }}
+              />
+            ) : (
+              <div className={c('item-modal-description')}>
+                <MarkdownRenderer markdownString={description} />
+              </div>
+            )}
+          </div>
+
+          {showComments && (
+            <div className={c('item-modal-side')}>
+              <label className={c('item-modal-label')}>
+                {t('Comments')} ({comments.length})
+              </label>
+              <textarea
+                className={c('item-modal-new-comment')}
+                placeholder={t('Add a comment...')}
+                value={newComment}
+                rows={3}
+                onInput={(e) => setNewComment((e.target as HTMLTextAreaElement).value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                    e.preventDefault();
+                    addComment();
+                  }
+                }}
+              />
+              <div className={c('item-modal-comment-actions')}>
+                <button onClick={addComment} disabled={!newComment.trim()}>
+                  {t('Add comment')}
+                </button>
+              </div>
+              <div className={c('item-modal-comments')}>
+                {comments.length === 0 && (
+                  <div className={c('item-modal-comments-empty')}>{t('No comments yet')}</div>
+                )}
+                {comments.map((comment, i) => (
+                  <div className={c('item-modal-comment')} key={i}>
+                    <div className={c('item-modal-comment-header')}>
+                      <span>{displayCommentDate(comment.date, commentDisplayFormat)}</span>
+                      <button
+                        className="clickable-icon"
+                        aria-label={t('Delete')}
+                        onClick={() => setComments((prev) => prev.filter((_, j) => j !== i))}
+                      >
+                        ×
+                      </button>
+                    </div>
+                    <div className={c('item-modal-comment-text')}>{comment.text}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className={c('item-modal-actions')}>
+          <button
+            className={c('item-modal-toggle-comments')}
+            onClick={() => setShowComments((v) => !v)}
+          >
+            {showComments ? t('Hide comments') : t('Show comments')} ({comments.length})
+          </button>
+          <div className={c('item-modal-actions-spacer')} />
+          <button onClick={close}>{t('Cancel')}</button>
+          <button className="mod-cta" onClick={save}>
+            {t('Save')}
+          </button>
+        </div>
+      </div>
+    </KanbanContext.Provider>
+  );
+}
+
+export class ItemModal extends Modal {
+  constructor(
+    private item: Item,
+    private path: Path,
+    private context: KanbanContextProps
+  ) {
+    super(context.view.app);
+  }
+
+  onOpen() {
+    this.modalEl.addClass(c('item-modal'));
+    this.titleEl.setText(t('Edit card'));
+
+    render(
+      <ItemModalContent
+        item={this.item}
+        path={this.path}
+        context={this.context}
+        modalEl={this.modalEl}
+        close={() => this.close()}
+      />,
+      this.contentEl
+    );
+  }
+
+  onClose() {
+    unmountComponentAtNode(this.contentEl);
+    this.contentEl.empty();
+  }
+}
