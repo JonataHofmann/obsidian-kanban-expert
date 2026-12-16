@@ -92,25 +92,10 @@ function ItemModalContent({
     }
   }, [editingTitle]);
 
-  // Clicking outside the title input saves the title right away
   const commitTitle = useCallback(() => {
     setEditingTitle(false);
-    const newTitle = title.trim();
-    if (!newTitle) {
-      setTitle(initial.title);
-      return;
-    }
-    const parsed = parseItem(savedRawRef.current);
-    const dateMatch = parsed.title.match(dateRegEx);
-    const next = serializeItem({
-      ...parsed,
-      title: newTitle + (dateMatch ? dateMatch[0] : ''),
-    });
-    if (next !== savedRawRef.current) {
-      savedRawRef.current = next;
-      boardModifiers.updateItem(path, stateManager.updateItemContent(item, next));
-    }
-  }, [title, initial, dateRegEx, item, path, boardModifiers, stateManager]);
+    if (!title.trim()) setTitle(initial.title);
+  }, [title, initial]);
 
   useEffect(() => {
     if (calendarIconRef.current) setIcon(calendarIconRef.current, 'lucide-calendar-check');
@@ -151,53 +136,75 @@ function ItemModalContent({
     setNewTask('');
   }, [newTask]);
 
-  const save = useCallback(() => {
-    const pendingTask = showTasks ? newTask.trim() : '';
-    const allTasks = !showTasks
-      ? []
-      : pendingTask
-        ? [...tasks, { done: false, text: pendingTask }]
-        : tasks;
-    const pending = newComment.trim();
-    const allComments = pending
-      ? [...comments, { date: formatCommentDate(), text: pending }]
-      : comments;
+  // Every change is persisted automatically (debounced); the latest state is read from a ref
+  const latestRef = useRef({ title, date, tasks, showTasks, comments, newTask, newComment });
+  latestRef.current = { title, date, tasks, showTasks, comments, newTask, newComment };
+  const timerRef = useRef<number | null>(null);
 
-    let head = title.trim() || initial.title;
-    if (date) {
-      const dateFormat = stateManager.getSetting('date-format');
-      const formatted = moment(date).format(dateFormat);
-      const wrapped = stateManager.getSetting('link-date-to-daily-note')
-        ? buildLinkToDailyNote(stateManager.app, formatted)
-        : `{${formatted}}`;
-      head = `${head} ${stateManager.getSetting('date-trigger')}${wrapped}`;
+  const persist = useCallback(
+    (flushPending: boolean) => {
+      const cur = latestRef.current;
+      const pendingTask = flushPending && cur.showTasks ? cur.newTask.trim() : '';
+      const allTasks = !cur.showTasks
+        ? []
+        : pendingTask
+          ? [...cur.tasks, { done: false, text: pendingTask }]
+          : cur.tasks;
+      const pendingComment = flushPending ? cur.newComment.trim() : '';
+      const allComments = pendingComment
+        ? [...cur.comments, { date: formatCommentDate(), text: pendingComment }]
+        : cur.comments;
+
+      let head = cur.title.trim() || initial.title;
+      if (cur.date) {
+        const dateFormat = stateManager.getSetting('date-format');
+        const formatted = moment(cur.date).format(dateFormat);
+        const wrapped = stateManager.getSetting('link-date-to-daily-note')
+          ? buildLinkToDailyNote(stateManager.app, formatted)
+          : `{${formatted}}`;
+        head = `${head} ${stateManager.getSetting('date-trigger')}${wrapped}`;
+      }
+
+      const next = serializeItem({
+        title: head,
+        tasks: allTasks,
+        description: descriptionRef.current,
+        comments: allComments,
+      });
+
+      if (next !== savedRawRef.current) {
+        savedRawRef.current = next;
+        boardModifiers.updateItem(path, stateManager.updateItemContent(item, next));
+      }
+    },
+    [initial, item, path, boardModifiers, stateManager]
+  );
+
+  const scheduleSave = useCallback(() => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      persist(false);
+    }, 400);
+  }, [persist]);
+
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    if (!mountedRef.current) {
+      mountedRef.current = true;
+      return;
     }
+    scheduleSave();
+  }, [title, date, tasks, showTasks, comments, editingTitle, scheduleSave]);
 
-    const next = serializeItem({
-      title: head,
-      tasks: allTasks,
-      description: descriptionRef.current,
-      comments: allComments,
-    });
-
-    if (next !== item.data.titleRaw) {
-      boardModifiers.updateItem(path, stateManager.updateItemContent(item, next));
-    }
-    close();
-  }, [
-    title,
-    date,
-    tasks,
-    newTask,
-    comments,
-    newComment,
-    initial,
-    item,
-    path,
-    boardModifiers,
-    stateManager,
-    close,
-  ]);
+  // Flush anything pending when the modal closes
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      persist(true);
+    },
+    [persist]
+  );
 
   // Enter inserts a new line; Mod+Enter saves
   const onEnter = useCallback(
@@ -390,7 +397,10 @@ function ItemModalContent({
                 onEscape={onEscape}
                 onSubmit={commitDescription}
                 onChange={(update) => {
-                  if (update.docChanged) descriptionRef.current = update.state.doc.toString();
+                  if (update.docChanged) {
+                    descriptionRef.current = update.state.doc.toString();
+                    scheduleSave();
+                  }
                 }}
               />
             ) : (
@@ -456,11 +466,6 @@ function ItemModalContent({
             onClick={() => setShowComments((v) => !v)}
           >
             {showComments ? t('Hide comments') : t('Show comments')} ({comments.length})
-          </button>
-          <div className={c('item-modal-actions-spacer')} />
-          <button onClick={close}>{t('Cancel')}</button>
-          <button className="mod-cta" onClick={save}>
-            {t('Save')}
           </button>
         </div>
       </div>
