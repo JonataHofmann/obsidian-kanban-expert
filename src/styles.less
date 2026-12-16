@@ -1995,6 +1995,52 @@ body:not(.native-scrollbars) .kanban-plugin__scroll-container::-webkit-scrollbar
   color: var(--text-faint);
 }
 
+.kanban-plugin__item-task-count {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-faint);
+
+  &.is-complete {
+    color: var(--color-green);
+  }
+}
+
+.kanban-plugin__item-modal {
+  .kanban-plugin__item-modal-tasks {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 12px;
+  }
+
+  .kanban-plugin__item-modal-task {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  input[type='text'].kanban-plugin__item-modal-task-text {
+    flex: 1;
+    background: transparent;
+    border-color: transparent;
+
+    &:focus {
+      border-color: var(--background-modifier-border-focus);
+    }
+
+    &.is-done {
+      text-decoration: line-through;
+      color: var(--text-faint);
+    }
+  }
+
+  input[type='text'].kanban-plugin__item-modal-new-task {
+    width: 100%;
+  }
+}
+
 .kanban-plugin__preview-hidden {
   min-height: var(--preview-min-height);
 }

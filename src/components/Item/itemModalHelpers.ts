@@ -5,8 +5,14 @@ export interface ItemComment {
   text: string;
 }
 
+export interface ItemTask {
+  done: boolean;
+  text: string;
+}
+
 export interface ParsedItem {
   title: string;
+  tasks: ItemTask[];
   description: string;
   comments: ItemComment[];
 }
@@ -16,12 +22,18 @@ export interface ParsedItem {
 //   Title
 //   Description lines...
 //
+//   > [!tasks]
+//   > - [ ] Open task
+//   > - [x] Done task
+//
 //   > [!comment] 2026-12-05 21:30
 //   > Comment text
 //
 // The first line is the title, `> [!comment]` callouts are comments,
 // and everything else is the description.
 const commentHeaderRE = /^>\s*\[!comment\]\s*(.*)$/i;
+const tasksHeaderRE = /^>\s*\[!tasks\]\s*$/i;
+const taskLineRE = /^>\s*[-*]\s*\[([ xX])\]\s?(.*)$/;
 
 export function parseItem(titleRaw: string): ParsedItem {
   const lines = titleRaw.split('\n');
@@ -30,8 +42,18 @@ export function parseItem(titleRaw: string): ParsedItem {
 
   const description: string[] = [];
   const comments: ItemComment[] = [];
+  const tasks: ItemTask[] = [];
 
   for (let i = 0; i < rest.length; i++) {
+    if (tasksHeaderRE.test(rest[i])) {
+      while (i + 1 < rest.length && /^>/.test(rest[i + 1]) && !commentHeaderRE.test(rest[i + 1])) {
+        const task = rest[i + 1].match(taskLineRE);
+        if (task) tasks.push({ done: task[1] !== ' ', text: task[2].trim() });
+        i++;
+      }
+      continue;
+    }
+
     const header = rest[i].match(commentHeaderRE);
 
     if (!header) {
@@ -48,12 +70,24 @@ export function parseItem(titleRaw: string): ParsedItem {
     comments.push({ date: header[1].trim(), text: body.join('\n').trim() });
   }
 
-  return { title, description: description.join('\n').trim(), comments };
+  return { title, tasks, description: description.join('\n').trim(), comments };
 }
 
-export function serializeItem({ title, description, comments }: ParsedItem): string {
+export function serializeItem({ title, tasks, description, comments }: ParsedItem): string {
   const head = title.replace(/\s*\n\s*/g, ' ').trim();
   const parts: string[] = [description.trim() ? `${head}\n${description.trim()}` : head];
+
+  const validTasks = tasks.filter((task) => task.text.trim());
+  if (validTasks.length) {
+    parts.push(
+      [
+        '> [!tasks]',
+        ...validTasks.map(
+          (task) => `> - [${task.done ? 'x' : ' '}] ${task.text.replace(/\s*\n\s*/g, ' ').trim()}`
+        ),
+      ].join('\n')
+    );
+  }
 
   comments.forEach((comment) => {
     const body = comment.text.split('\n').map((line) => `> ${line}`.trimEnd());
@@ -77,7 +111,17 @@ export function displayCommentDate(stored: string, displayFormat: string) {
 }
 
 /** Display-only: just the card title (first line), plus how many comments the card has. */
-export function stripComments(raw: string): { text: string; count: number } {
-  const { title, comments } = parseItem(raw ?? '');
-  return { text: title, count: comments.length };
+export function stripComments(raw: string): {
+  text: string;
+  count: number;
+  tasksDone: number;
+  tasksTotal: number;
+} {
+  const { title, comments, tasks } = parseItem(raw ?? '');
+  return {
+    text: title,
+    count: comments.length,
+    tasksDone: tasks.filter((task) => task.done).length,
+    tasksTotal: tasks.length,
+  };
 }

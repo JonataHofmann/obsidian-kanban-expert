@@ -16,6 +16,7 @@ import { dueStatusLabel, getDueStatus } from './ItemCardDate';
 import { constructDatePicker } from './helpers';
 import {
   ItemComment,
+  ItemTask,
   displayCommentDate,
   formatCommentDate,
   parseItem,
@@ -53,6 +54,11 @@ function ItemModalContent({ item, path, context, modalEl, close }: ItemModalCont
   const commentDisplayFormat = stateManager.useSetting('date-time-display-format') as string;
   const [comments, setComments] = useState<ItemComment[]>(initial.comments);
   const [newComment, setNewComment] = useState('');
+  const [tasks, setTasks] = useState<ItemTask[]>(initial.tasks);
+  const [newTask, setNewTask] = useState('');
+  const [showTasks, setShowTasks] = useState(initial.tasks.length > 0);
+  const checklistIconRef = useRef<HTMLSpanElement>(null);
+  const newTaskRef = useRef<HTMLInputElement>(null);
   const [showComments, setShowComments] = useState(false);
   const descriptionRef = useRef(initial.description);
   const [description, setDescription] = useState(initial.description);
@@ -101,7 +107,24 @@ function ItemModalContent({ item, path, context, modalEl, close }: ItemModalCont
     setNewComment('');
   }, [newComment]);
 
+  useEffect(() => {
+    if (checklistIconRef.current) setIcon(checklistIconRef.current, 'lucide-list-checks');
+  }, [showTasks]);
+
+  const addTask = useCallback(() => {
+    const text = newTask.trim();
+    if (!text) return;
+    setTasks((prev) => [...prev, { done: false, text }]);
+    setNewTask('');
+  }, [newTask]);
+
   const save = useCallback(() => {
+    const pendingTask = showTasks ? newTask.trim() : '';
+    const allTasks = !showTasks
+      ? []
+      : pendingTask
+        ? [...tasks, { done: false, text: pendingTask }]
+        : tasks;
     const pending = newComment.trim();
     const allComments = pending
       ? [...comments, { date: formatCommentDate(), text: pending }]
@@ -119,6 +142,7 @@ function ItemModalContent({ item, path, context, modalEl, close }: ItemModalCont
 
     const next = serializeItem({
       title: head,
+      tasks: allTasks,
       description: descriptionRef.current,
       comments: allComments,
     });
@@ -127,7 +151,20 @@ function ItemModalContent({ item, path, context, modalEl, close }: ItemModalCont
       boardModifiers.updateItem(path, stateManager.updateItemContent(item, next));
     }
     close();
-  }, [title, date, comments, newComment, initial, item, path, boardModifiers, stateManager, close]);
+  }, [
+    title,
+    date,
+    tasks,
+    newTask,
+    comments,
+    newComment,
+    initial,
+    item,
+    path,
+    boardModifiers,
+    stateManager,
+    close,
+  ]);
 
   // Enter inserts a new line; Mod+Enter saves
   const onEnter = useCallback(
@@ -186,7 +223,91 @@ function ItemModalContent({ item, path, context, modalEl, close }: ItemModalCont
                   ×
                 </button>
               )}
+              {!showTasks && (
+                <button
+                  className={c('item-modal-date-button')}
+                  onClick={() => {
+                    setShowTasks(true);
+                    setTimeout(() => newTaskRef.current?.focus(), 0);
+                  }}
+                >
+                  <span ref={checklistIconRef} className={c('item-modal-date-icon')} />
+                  <span>{t('Add checklist')}</span>
+                </button>
+              )}
             </div>
+
+            {showTasks && (
+              <>
+                <div className={c('item-modal-label-row')}>
+                  <label className={c('item-modal-label')}>
+                    {t('Tasks')}
+                    {tasks.length > 0 &&
+                      ` (${tasks.filter((task) => task.done).length}/${tasks.length})`}
+                  </label>
+                  <button
+                    className="clickable-icon"
+                    aria-label={t('Remove checklist')}
+                    onClick={() => {
+                      setTasks([]);
+                      setNewTask('');
+                      setShowTasks(false);
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+                <div className={c('item-modal-tasks')}>
+                  {tasks.map((task, i) => (
+                    <div className={c('item-modal-task')} key={i}>
+                      <input
+                        type="checkbox"
+                        checked={task.done}
+                        onChange={() =>
+                          setTasks((prev) =>
+                            prev.map((x, j) => (j === i ? { ...x, done: !x.done } : x))
+                          )
+                        }
+                      />
+                      <input
+                        type="text"
+                        className={`${c('item-modal-task-text')} ${task.done ? 'is-done' : ''}`}
+                        value={task.text}
+                        onInput={(e) => {
+                          const text = (e.target as HTMLInputElement).value;
+                          setTasks((prev) => prev.map((x, j) => (j === i ? { ...x, text } : x)));
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.preventDefault();
+                        }}
+                      />
+                      <button
+                        className="clickable-icon"
+                        aria-label={t('Delete')}
+                        onClick={() => setTasks((prev) => prev.filter((_, j) => j !== i))}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                  <input
+                    ref={newTaskRef}
+                    type="text"
+                    className={c('item-modal-new-task')}
+                    placeholder={t('Add a task...')}
+                    value={newTask}
+                    onInput={(e) => setNewTask((e.target as HTMLInputElement).value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        addTask();
+                      }
+                    }}
+                  />
+                </div>
+              </>
+            )}
 
             <div className={c('item-modal-label-row')}>
               <label className={c('item-modal-label')}>{t('Description')}</label>

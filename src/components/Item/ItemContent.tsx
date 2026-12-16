@@ -27,6 +27,7 @@ import { InlineMetadata } from './InlineMetadata';
 import { ItemCardDate } from './ItemCardDate';
 import { ItemCommentCount } from './ItemCommentCount';
 import { ItemLabel } from './ItemLabel';
+import { ItemTaskCount } from './ItemTaskCount';
 import {
   constructDatePicker,
   constructMenuDatePickerOnChange,
@@ -312,9 +313,10 @@ export const ItemContent = memo(function ItemContent({
           onPointerUp={onCheckboxContainerClick}
         />
       )}
-      {(titleMeta.label || commentsStripped.count > 0) && (
+      {(titleMeta.label || commentsStripped.count > 0 || commentsStripped.tasksTotal > 0) && (
         <div className={c('item-badges')}>
           <ItemLabel label={titleMeta.label} />
+          <ItemTaskCount done={commentsStripped.tasksDone} total={commentsStripped.tasksTotal} />
           <ItemCommentCount count={commentsStripped.count} />
         </div>
       )}
