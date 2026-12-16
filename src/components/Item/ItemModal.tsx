@@ -1,7 +1,7 @@
 import { EditorView } from '@codemirror/view';
 import { Modal, moment, setIcon } from 'obsidian';
 import { render } from 'preact';
-import { unmountComponentAtNode } from 'preact/compat';
+import { createPortal, unmountComponentAtNode } from 'preact/compat';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Path } from 'src/dnd/types';
 import { buildLinkToDailyNote } from 'src/helpers';
@@ -25,13 +25,21 @@ import {
 
 interface ItemModalContentProps {
   item: Item;
+  titleHost: HTMLElement;
   path: Path;
   context: KanbanContextProps;
   modalEl: HTMLElement;
   close: () => void;
 }
 
-function ItemModalContent({ item, path, context, modalEl, close }: ItemModalContentProps) {
+function ItemModalContent({
+  item,
+  titleHost,
+  path,
+  context,
+  modalEl,
+  close,
+}: ItemModalContentProps) {
   const { stateManager, boardModifiers } = context;
   const dateRegEx = useMemo(() => {
     const trigger = stateManager.getSetting('date-trigger') as string;
@@ -74,10 +82,35 @@ function ItemModalContent({ item, path, context, modalEl, close }: ItemModalCont
     if (descriptionEditIconRef.current) setIcon(descriptionEditIconRef.current, 'lucide-pencil');
   }, [editingDescription]);
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const savedRawRef = useRef(item.data.titleRaw);
 
   useEffect(() => {
-    titleInputRef.current?.focus();
-  }, []);
+    if (editingTitle) {
+      titleInputRef.current?.focus();
+      titleInputRef.current?.select();
+    }
+  }, [editingTitle]);
+
+  // Clicking outside the title input saves the title right away
+  const commitTitle = useCallback(() => {
+    setEditingTitle(false);
+    const newTitle = title.trim();
+    if (!newTitle) {
+      setTitle(initial.title);
+      return;
+    }
+    const parsed = parseItem(savedRawRef.current);
+    const dateMatch = parsed.title.match(dateRegEx);
+    const next = serializeItem({
+      ...parsed,
+      title: newTitle + (dateMatch ? dateMatch[0] : ''),
+    });
+    if (next !== savedRawRef.current) {
+      savedRawRef.current = next;
+      boardModifiers.updateItem(path, stateManager.updateItemContent(item, next));
+    }
+  }, [title, initial, dateRegEx, item, path, boardModifiers, stateManager]);
 
   useEffect(() => {
     if (calendarIconRef.current) setIcon(calendarIconRef.current, 'lucide-calendar-check');
@@ -185,24 +218,48 @@ function ItemModalContent({ item, path, context, modalEl, close }: ItemModalCont
 
   return (
     <KanbanContext.Provider value={context}>
+      {createPortal(
+        editingTitle ? (
+          <input
+            ref={titleInputRef}
+            type="text"
+            className={c('item-modal-title')}
+            value={title}
+            onInput={(e) => setTitle((e.target as HTMLInputElement).value)}
+            onBlur={commitTitle}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitTitle();
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                setTitle(initial.title);
+                setEditingTitle(false);
+              }
+            }}
+          />
+        ) : (
+          <span
+            className={c('item-modal-title-text')}
+            role="button"
+            tabIndex={0}
+            onClick={() => setEditingTitle(true)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setEditingTitle(true);
+              }
+            }}
+          >
+            {title}
+          </span>
+        ),
+        titleHost
+      )}
       <div className={c('item-modal-body')}>
         <div className={c('item-modal-columns')}>
           <div className={c('item-modal-main')}>
-            <label className={c('item-modal-label')}>{t('Title')}</label>
-            <input
-              ref={titleInputRef}
-              type="text"
-              className={c('item-modal-title')}
-              value={title}
-              onInput={(e) => setTitle((e.target as HTMLInputElement).value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  save();
-                }
-              }}
-            />
-
             <div className={c('item-modal-date-row')}>
               <button
                 ref={dateButtonRef}
@@ -422,11 +479,12 @@ export class ItemModal extends Modal {
 
   onOpen() {
     this.modalEl.addClass(c('item-modal'));
-    this.titleEl.setText(t('Edit card'));
+    this.titleEl.empty();
 
     render(
       <ItemModalContent
         item={this.item}
+        titleHost={this.titleEl}
         path={this.path}
         context={this.context}
         modalEl={this.modalEl}

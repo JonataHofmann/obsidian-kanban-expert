@@ -1944,7 +1944,22 @@ body:not(.native-scrollbars) .kanban-plugin__scroll-container::-webkit-scrollbar
   }
 
   input.kanban-plugin__item-modal-title {
+    font-size: var(--font-ui-large);
+    font-weight: var(--font-semibold);
     width: 100%;
+  }
+
+  .kanban-plugin__item-modal-title-text {
+    border-radius: var(--radius-s);
+    cursor: text;
+    display: block;
+    font-size: var(--font-ui-large);
+    margin-inline: calc(var(--size-4-2) * -1);
+    padding: 2px var(--size-4-2);
+
+    &:hover {
+      background-color: var(--background-modifier-hover);
+    }
   }
 
 
