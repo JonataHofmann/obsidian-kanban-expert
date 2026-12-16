@@ -46,11 +46,11 @@ function ItemModalContent({ item, path, context, modalEl, close }: ItemModalCont
   }, [item, dateRegEx]);
 
   const [title, setTitle] = useState(initial.title);
-  const dateDisplayFormat = stateManager.useSetting('card-date-format') as string;
+  const dateDisplayFormat = stateManager.useSetting('date-display-format') as string;
   const [date, setDate] = useState<Date | null>(item.data.metadata.date?.toDate() ?? null);
   const calendarIconRef = useRef<HTMLSpanElement>(null);
   const dateButtonRef = useRef<HTMLButtonElement>(null);
-  const commentDisplayFormat = stateManager.getSetting('date-time-display-format') as string;
+  const commentDisplayFormat = stateManager.useSetting('date-time-display-format') as string;
   const [comments, setComments] = useState<ItemComment[]>(initial.comments);
   const [newComment, setNewComment] = useState('');
   const [showComments, setShowComments] = useState(false);
@@ -249,21 +249,24 @@ function ItemModalContent({ item, path, context, modalEl, close }: ItemModalCont
                 {comments.length === 0 && (
                   <div className={c('item-modal-comments-empty')}>{t('No comments yet')}</div>
                 )}
-                {comments.map((comment, i) => (
-                  <div className={c('item-modal-comment')} key={i}>
-                    <div className={c('item-modal-comment-header')}>
-                      <span>{displayCommentDate(comment.date, commentDisplayFormat)}</span>
-                      <button
-                        className="clickable-icon"
-                        aria-label={t('Delete')}
-                        onClick={() => setComments((prev) => prev.filter((_, j) => j !== i))}
-                      >
-                        ×
-                      </button>
+                {comments
+                  .map((comment, i) => ({ comment, i }))
+                  .reverse()
+                  .map(({ comment, i }) => (
+                    <div className={c('item-modal-comment')} key={i}>
+                      <div className={c('item-modal-comment-header')}>
+                        <span>{displayCommentDate(comment.date, commentDisplayFormat)}</span>
+                        <button
+                          className="clickable-icon"
+                          aria-label={t('Delete')}
+                          onClick={() => setComments((prev) => prev.filter((_, j) => j !== i))}
+                        >
+                          ×
+                        </button>
+                      </div>
+                      <div className={c('item-modal-comment-text')}>{comment.text}</div>
                     </div>
-                    <div className={c('item-modal-comment-text')}>{comment.text}</div>
-                  </div>
-                ))}
+                  ))}
               </div>
             </div>
           )}
